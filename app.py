@@ -137,10 +137,11 @@ with col_grafico:
             ),
             tooltip=["Status", "Quantidade"],
         )
-        .properties(height=145)
+        .properties(width=280, height=145)
     )
 
-    st.altair_chart(grafico, use_container_width=True)
+    st.altair_chart(grafico, use_container_width=False)
+
 
 st.divider()
 
