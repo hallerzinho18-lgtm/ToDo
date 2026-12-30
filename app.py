@@ -56,10 +56,12 @@ def ordenar_tarefas(tarefas):
         tarefas,
         key=lambda x: (
             x["concluido"],
-            parse_data(x.get("data_insercao", "")),
             x.get("prioridade", 3),
+            parse_data(x.get("data_insercao", "")),
+            x.get("id", 0),
         ),
     )
+
 
 
 # Inicialização do estado
