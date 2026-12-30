@@ -19,10 +19,6 @@ def salvar_tarefas(tarefas):
         json.dump(tarefas, f, ensure_ascii=False, indent=4)
 
 def ordenar_tarefas(tarefas):
-    # Ordena por:
-    # 1. Status (False/Pendentes primeiro, True/Concluídas vão para o final)
-    # 2. Data de inserção (mais antiga para mais nova)
-    # 3. Prioridade (1 = mais importante, 3 = menos importante)
     return sorted(
         tarefas,
         key=lambda x: (
@@ -66,13 +62,14 @@ with st.form("nova_tarefa_form", clear_on_submit=True):
 
 st.divider()
 
-# Cabeçalho da Tabela (5 Colunas solicitadas)
-c1, c2, c3, c4, c5 = st.columns([0.8, 1.3, 4.5, 1.2, 1.5])
+# Cabeçalho da Tabela (Agora com 6 colunas)
+c1, c2, c3, c4, c5, c6 = st.columns([0.7, 1.3, 4.2, 1.2, 1.4, 0.7])
 c1.markdown("**Check**")
 c2.markdown("**Inserção**")
 c3.markdown("**Descrição**")
 c4.markdown("**Prioridade**")
 c5.markdown("**Conclusão**")
+c6.markdown("**Excluir**")
 st.markdown("---")
 
 # Listagem das tarefas
@@ -80,7 +77,7 @@ if not st.session_state.tarefas:
     st.info("Nenhuma tarefa cadastrada ainda.")
 else:
     for idx, tarefa in enumerate(st.session_state.tarefas):
-        col1, col2, col3, col4, col5 = st.columns([0.8, 1.3, 4.5, 1.2, 1.5])
+        col1, col2, col3, col4, col5, col6 = st.columns([0.7, 1.3, 4.2, 1.2, 1.4, 0.7])
         
         with col1:
             checked = st.checkbox(
@@ -89,7 +86,6 @@ else:
                 key=f"chk_{tarefa['id']}",
                 label_visibility="collapsed"
             )
-            # Se o usuário clicou para marcar ou desmarcar
             if checked != tarefa["concluido"]:
                 st.session_state.tarefas[idx]["concluido"] = checked
                 if checked:
@@ -117,3 +113,8 @@ else:
         with col5:
             st.write(tarefa["data_conclusao"])
 
+        with col6:
+            if st.button("🗑️", key=f"del_{tarefa['id']}", help="Apagar tarefa"):
+                st.session_state.tarefas.pop(idx)
+                salvar_tarefas(st.session_state.tarefas)
+                st.rerun()
