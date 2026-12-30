@@ -1,5 +1,6 @@
 import streamlit as st
 import pandas as pd
+import altair as alt
 import json
 import os
 from datetime import datetime
@@ -85,13 +86,27 @@ with col_grafico:
             "Quantidade": [pendentes, concluidas],
         }
     )
-    st.bar_chart(
-        df_grafico,
-        x="Status",
-        y="Quantidade",
-        color="Status",
-        height=200,
+
+    grafico = (
+        alt.Chart(df_grafico)
+        .mark_bar(size=60, cornerRadiusTopLeft=6, cornerRadiusTopRight=6)
+        .encode(
+            x=alt.X("Status:N", title=None, axis=alt.Axis(labelAngle=0)),
+            y=alt.Y("Quantidade:Q", title="Tarefas", axis=alt.Axis(tickMinStep=1)),
+            color=alt.Color(
+                "Status:N",
+                scale=alt.Scale(
+                    domain=["Pendentes", "Concluídas"],
+                    range=["#FFA726", "#2E7D32"],
+                ),
+                legend=None,
+            ),
+            tooltip=["Status", "Quantidade"],
+        )
+        .properties(height=220)
     )
+
+    st.altair_chart(grafico, use_container_width=True)
 
 st.divider()
 
