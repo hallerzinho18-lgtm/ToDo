@@ -17,16 +17,26 @@ def agora_br():
     return datetime.now(FUSO_BR).strftime("%d/%m/%Y %H:%M")
 
 
+def mes_atual_br():
+    return datetime.now(FUSO_BR).strftime("%m/%Y")
+
+
 def parse_data(data_str):
     if not data_str:
         return datetime.max
-    # Tenta ler com hora; se houver tarefas antigas só com data, mantém compatibilidade
     for fmt in ("%d/%m/%Y %H:%M", "%d/%m/%Y"):
         try:
             return datetime.strptime(data_str, fmt)
         except ValueError:
             continue
     return datetime.max
+
+
+def extrair_mes_ano(data_str):
+    dt = parse_data(data_str)
+    if dt == datetime.max:
+        return "Sem data"
+    return dt.strftime("%m/%Y")
 
 
 def carregar_tarefas():
@@ -42,10 +52,6 @@ def salvar_tarefas(tarefas):
 
 
 def ordenar_tarefas(tarefas):
-    # Ordena por:
-    # 1. Status (False/Pendentes primeiro, True/Concluídas vão para o final)
-    # 2. Data e hora de inserção (mais antiga para mais nova)
-    # 3. Prioridade (1 = mais importante, 3 = menos importante)
     return sorted(
         tarefas,
         key=lambda x: (
@@ -60,17 +66,45 @@ def ordenar_tarefas(tarefas):
 if "tarefas" not in st.session_state:
     st.session_state.tarefas = ordenar_tarefas(carregar_tarefas())
 
-st.title("✅ Minhas Tarefas Diárias")
+# --- CABEÇALHO E SELETOR DE MÊS ---
+col_titulo, col_filtro = st.columns([3, 1])
 
-# --- PAINEL SUPERIOR: GRÁFICO E RESUMO ---
-total_tarefas = len(st.session_state.tarefas)
-concluidas = sum(1 for t in st.session_state.tarefas if t["concluido"])
+with col_titulo:
+    st.title("✅ Minhas Tarefas Diárias")
+
+with col_filtro:
+    # Coleta todos os meses existentes nas tarefas + mês atual
+    meses_encontrados = {extrair_mes_ano(t.get("data_insercao", "")) for t in st.session_state.tarefas}
+    meses_encontrados.discard("Sem data")
+    meses_encontrados.add(mes_atual_br())
+
+    # Ordena do mês mais recente para o mais antigo
+    meses_ordenados = sorted(
+        list(meses_encontrados),
+        key=lambda m: datetime.strptime(m, "%m/%Y"),
+        reverse=True,
+    )
+    opcoes_meses = ["Todos os meses"] + meses_ordenados
+    mes_selecionado = st.selectbox("📅 Filtrar por Mês", options=opcoes_meses)
+
+# Filtra as tarefas de acordo com o mês selecionado
+if mes_selecionado == "Todos os meses":
+    tarefas_filtradas = st.session_state.tarefas
+else:
+    tarefas_filtradas = [
+        t for t in st.session_state.tarefas
+        if extrair_mes_ano(t.get("data_insercao", "")) == mes_selecionado
+    ]
+
+# --- PAINEL SUPERIOR: GRÁFICO E RESUMO COMPACTOS ---
+total_tarefas = len(tarefas_filtradas)
+concluidas = sum(1 for t in tarefas_filtradas if t["concluido"])
 pendentes = total_tarefas - concluidas
 
-col_metricas, col_grafico = st.columns([1, 2])
+col_metricas, col_grafico = st.columns([1.2, 1.8])
 
 with col_metricas:
-    st.subheader("📊 Resumo")
+    st.subheader(f"📊 Resumo ({mes_selecionado})")
     m1, m2 = st.columns(2)
     m1.metric("⏳ Pendentes", pendentes)
     m2.metric("✅ Concluídas", concluidas)
@@ -89,10 +123,10 @@ with col_grafico:
 
     grafico = (
         alt.Chart(df_grafico)
-        .mark_bar(size=60, cornerRadiusTopLeft=6, cornerRadiusTopRight=6)
+        .mark_bar(size=45, cornerRadiusTopLeft=5, cornerRadiusTopRight=5)
         .encode(
             x=alt.X("Status:N", title=None, axis=alt.Axis(labelAngle=0)),
-            y=alt.Y("Quantidade:Q", title="Tarefas", axis=alt.Axis(tickMinStep=1)),
+            y=alt.Y("Quantidade:Q", title=None, axis=alt.Axis(tickMinStep=1)),
             color=alt.Color(
                 "Status:N",
                 scale=alt.Scale(
@@ -103,7 +137,7 @@ with col_grafico:
             ),
             tooltip=["Status", "Quantidade"],
         )
-        .properties(height=220)
+        .properties(height=145)
     )
 
     st.altair_chart(grafico, use_container_width=True)
@@ -151,10 +185,10 @@ c6.markdown("**Excluir**")
 st.markdown("---")
 
 # --- LISTAGEM DAS TAREFAS ---
-if not st.session_state.tarefas:
-    st.info("Nenhuma tarefa cadastrada ainda.")
+if not tarefas_filtradas:
+    st.info(f"Nenhuma tarefa encontrada para '{mes_selecionado}'.")
 else:
-    for idx, tarefa in enumerate(st.session_state.tarefas):
+    for tarefa in tarefas_filtradas:
         col1, col2, col3, col4, col5, col6 = st.columns([0.6, 1.5, 4.0, 1.1, 1.5, 0.6])
 
         with col1:
@@ -165,13 +199,13 @@ else:
                 label_visibility="collapsed",
             )
 
-            # Se o usuário clicou para marcar ou desmarcar
+            # Localiza a tarefa na lista original pelo ID para atualizar com segurança
             if checked != tarefa["concluido"]:
-                st.session_state.tarefas[idx]["concluido"] = checked
-                if checked:
-                    st.session_state.tarefas[idx]["data_conclusao"] = agora_br()
-                else:
-                    st.session_state.tarefas[idx]["data_conclusao"] = ""
+                for item in st.session_state.tarefas:
+                    if item["id"] == tarefa["id"]:
+                        item["concluido"] = checked
+                        item["data_conclusao"] = agora_br() if checked else ""
+                        break
 
                 st.session_state.tarefas = ordenar_tarefas(st.session_state.tarefas)
                 salvar_tarefas(st.session_state.tarefas)
@@ -196,6 +230,8 @@ else:
 
         with col6:
             if st.button("🗑️", key=f"del_{tarefa['id']}", help="Apagar tarefa"):
-                st.session_state.tarefas.pop(idx)
+                st.session_state.tarefas = [
+                    t for t in st.session_state.tarefas if t["id"] != tarefa["id"]
+                ]
                 salvar_tarefas(st.session_state.tarefas)
                 st.rerun()
