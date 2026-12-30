@@ -39,6 +39,17 @@ def extrair_mes_ano(data_str):
     return dt.strftime("%m/%Y")
 
 
+def calcular_tempo_solucao_minutos(data_insercao, data_conclusao):
+    if not data_insercao or not data_conclusao:
+        return None
+    dt_ini = parse_data(data_insercao)
+    dt_fim = parse_data(data_conclusao)
+    if dt_ini == datetime.max or dt_fim == datetime.max:
+        return None
+    diff_minutos = int((dt_fim - dt_ini).total_seconds() // 60)
+    return max(0, diff_minutos)
+
+
 def carregar_tarefas():
     if os.path.exists(ARQUIVO_DADOS):
         with open(ARQUIVO_DADOS, "r", encoding="utf-8") as f:
@@ -63,7 +74,6 @@ def ordenar_tarefas(tarefas):
     )
 
 
-
 # Inicialização do estado
 if "tarefas" not in st.session_state:
     st.session_state.tarefas = ordenar_tarefas(carregar_tarefas())
@@ -75,12 +85,12 @@ with col_titulo:
     st.title("✅ Minhas Tarefas Diárias")
 
 with col_filtro:
-    # Coleta todos os meses existentes nas tarefas + mês atual
-    meses_encontrados = {extrair_mes_ano(t.get("data_insercao", "")) for t in st.session_state.tarefas}
+    meses_encontrados = {
+        extrair_mes_ano(t.get("data_insercao", "")) for t in st.session_state.tarefas
+    }
     meses_encontrados.discard("Sem data")
     meses_encontrados.add(mes_atual_br())
 
-    # Ordena do mês mais recente para o mais antigo
     meses_ordenados = sorted(
         list(meses_encontrados),
         key=lambda m: datetime.strptime(m, "%m/%Y"),
@@ -94,16 +104,31 @@ if mes_selecionado == "Todos os meses":
     tarefas_filtradas = st.session_state.tarefas
 else:
     tarefas_filtradas = [
-        t for t in st.session_state.tarefas
+        t
+        for t in st.session_state.tarefas
         if extrair_mes_ano(t.get("data_insercao", "")) == mes_selecionado
     ]
 
-# --- PAINEL SUPERIOR: GRÁFICO E RESUMO COMPACTOS ---
+# --- CÁLCULOS DO PAINEL SUPERIOR (RESPEITANDO O FILTRO) ---
 total_tarefas = len(tarefas_filtradas)
 concluidas = sum(1 for t in tarefas_filtradas if t["concluido"])
 pendentes = total_tarefas - concluidas
 
-col_metricas, col_grafico = st.columns([1.2, 1.8])
+tempos_solucao = []
+for t in tarefas_filtradas:
+    if t["concluido"]:
+        minutos = calcular_tempo_solucao_minutos(
+            t.get("data_insercao", ""), t.get("data_conclusao", "")
+        )
+        if minutos is not None:
+            tempos_solucao.append(minutos)
+
+media_solucao = (
+    round(sum(tempos_solucao) / len(tempos_solucao), 1) if tempos_solucao else None
+)
+
+# --- PAINEL SUPERIOR: RESUMO, GRÁFICO E MÉDIA ---
+col_metricas, col_grafico, col_media = st.columns([1.2, 1.3, 1.0])
 
 with col_metricas:
     st.subheader(f"📊 Resumo ({mes_selecionado})")
@@ -144,6 +169,12 @@ with col_grafico:
 
     st.altair_chart(grafico, use_container_width=False)
 
+with col_media:
+    st.subheader("⏱️ Tempo Médio")
+    if media_solucao is not None:
+        st.metric("Média de solução", f"{media_solucao} min")
+    else:
+        st.metric("Média de solução", "-")
 
 st.divider()
 
@@ -177,14 +208,15 @@ with st.form("nova_tarefa", clear_on_submit=True):
 
 st.divider()
 
-# --- CABEÇALHO DA TABELA (6 COLUNAS) ---
-c1, c2, c3, c4, c5, c6 = st.columns([0.6, 1.5, 4.0, 1.1, 1.5, 0.6])
+# --- CABEÇALHO DA TABELA (7 COLUNAS) ---
+c1, c2, c3, c4, c5, c6, c7 = st.columns([0.55, 1.4, 3.4, 1.0, 1.4, 1.25, 0.55])
 c1.markdown("**Check**")
 c2.markdown("**Inserção**")
 c3.markdown("**Descrição**")
 c4.markdown("**Prioridade**")
 c5.markdown("**Conclusão**")
-c6.markdown("**Excluir**")
+c6.markdown("**Tempo de solução**")
+c7.markdown("**Excluir**")
 st.markdown("---")
 
 # --- LISTAGEM DAS TAREFAS ---
@@ -192,7 +224,9 @@ if not tarefas_filtradas:
     st.info(f"Nenhuma tarefa encontrada para '{mes_selecionado}'.")
 else:
     for tarefa in tarefas_filtradas:
-        col1, col2, col3, col4, col5, col6 = st.columns([0.6, 1.5, 4.0, 1.1, 1.5, 0.6])
+        col1, col2, col3, col4, col5, col6, col7 = st.columns(
+            [0.55, 1.4, 3.4, 1.0, 1.4, 1.25, 0.55]
+        )
 
         with col1:
             checked = st.checkbox(
@@ -202,7 +236,6 @@ else:
                 label_visibility="collapsed",
             )
 
-            # Localiza a tarefa na lista original pelo ID para atualizar com segurança
             if checked != tarefa["concluido"]:
                 for item in st.session_state.tarefas:
                     if item["id"] == tarefa["id"]:
@@ -232,6 +265,15 @@ else:
             st.write(tarefa.get("data_conclusao", "") or "-")
 
         with col6:
+            if tarefa["concluido"]:
+                tempo_min = calcular_tempo_solucao_minutos(
+                    tarefa.get("data_insercao", ""), tarefa.get("data_conclusao", "")
+                )
+                st.write(f"{tempo_min} min" if tempo_min is not None else "-")
+            else:
+                st.write("-")
+
+        with col7:
             if st.button("🗑️", key=f"del_{tarefa['id']}", help="Apagar tarefa"):
                 st.session_state.tarefas = [
                     t for t in st.session_state.tarefas if t["id"] != tarefa["id"]
